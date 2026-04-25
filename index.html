@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arbeitsdokumentation</title>
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stundendoku">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0f1117; --bg2: #181c27; --bg3: #1e2333;
+    --border: #2a3050; --border2: #3a4468;
+    --accent: #4f8ef7; --accent-dim: rgba(79,142,247,0.12);
+    --green: #3ecf8e; --green-dim: rgba(62,207,142,0.12);
+    --orange: #f59e0b; --orange-dim: rgba(245,158,11,0.12);
+    --purple: #a78bfa; --purple-dim: rgba(167,139,250,0.12);
+    --red: #ef4444; --red-dim: rgba(239,68,68,0.1);
+    --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
+    --mono: 'IBM Plex Mono', monospace; --sans: 'IBM Plex Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    padding: 0 28px; height: 56px; display: flex; align-items: center;
+    justify-content: space-between; position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; }
+  .logo span { color: var(--text3); font-weight: 400; }
+  nav { display: flex; gap: 4px; }
+  nav button { background: none; border: none; color: var(--text3); font-family: var(--sans); font-size: 13px; font-weight: 500; padding: 6px 14px; border-radius: 6px; cursor: pointer; transition: all 0.15s; }
+  nav button:hover { background: var(--bg3); color: var(--text); }
+  nav button.active { background: var(--accent-dim); color: var(--accent); }
+
+  main { flex: 1; padding: 28px; max-width: 1260px; margin: 0 auto; width: 100%; }
+  .page { display: none; } .page.active { display: block; }
+
+  .section-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+  .section-head h2 { font-size: 18px; font-weight: 600; }
+  .section-head .sub { font-family: var(--mono); font-size: 11px; color: var(--text3); letter-spacing: 0.06em; }
+
+  /* ── CARD ── */
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 20px 24px; margin-bottom: 16px; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .card-title { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.1em; }
+  .date-badge { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-dim); border: 1px solid rgba(79,142,247,0.25); padding: 4px 12px; border-radius: 20px; }
+
+  .alert { border-radius: 8px; padding: 11px 16px; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .alert-orange { background: var(--orange-dim); border: 1px solid rgba(245,158,11,0.3); color: var(--orange); }
+
+  /* ── FORM ── */
+  /* grid: Tätigkeit | Von | Bis | Netto-Dauer | del */
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 160px 160px 90px 36px;
+    gap: 8px; align-items: end; margin-bottom: 0;
+  }
+  .note-row {
+    display: none; margin-bottom: 8px; margin-top: 4px;
+    padding-left: 2px;
+  }
+  .note-row.open { display: block; }
+  .note-input {
+    width: 100%; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); font-family: var(--sans);
+    font-size: 12px; padding: 6px 10px; resize: vertical; min-height: 36px;
+    max-height: 120px; outline: none; transition: border-color 0.15s;
+    line-height: 1.5;
+  }
+  .note-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,142,247,0.1); }
+  .note-input::placeholder { color: var(--text3); }
+  .note-toggle {
+    background: none; border: none; cursor: pointer; font-size: 11px;
+    color: var(--text3); padding: 2px 5px; border-radius: 4px;
+    font-family: var(--mono); letter-spacing: 0.03em; transition: color 0.15s;
+    white-space: nowrap;
+  }
+  .note-toggle:hover { color: var(--accent); }
+  .note-toggle.has-note { color: var(--orange); }
+  .entry-block { margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .entry-block:last-child { border-bottom: none; padding-bottom: 0; }
+
+  label { display: block; font-size: 10px; font-weight: 600; color: var(--text3); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+
+  input, select {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-family: var(--sans); font-size: 13px;
+    padding: 7px 10px; width: 100%; transition: border-color 0.15s; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,142,247,0.1); }
+  select option { background: var(--bg2); }
+
+  /* Zeit-Wrapper: select + manual input toggle */
+  .time-wrap { position: relative; }
+  .time-select { padding-right: 8px; }
+  .time-manual { display: none; }
+  .time-toggle {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    font-size: 10px; color: var(--text3); cursor: pointer; background: none;
+    border: none; padding: 2px 4px; border-radius: 3px;
+  }
+  .time-toggle:hover { color: var(--accent); }
+
+  .duration-display {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 8px; font-family: var(--mono); font-size: 13px;
+    color: var(--green); text-align: center; white-space: nowrap;
+  }
+  .duration-display.vac { color: var(--purple); }
+
+  /* ── BUTTONS ── */
+  .btn { border: none; border-radius: 6px; cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 500; padding: 8px 15px; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { filter: brightness(1.1); }
+  .btn-ghost { background: var(--bg3); border: 1px solid var(--border); color: var(--text2); } .btn-ghost:hover { border-color: var(--border2); color: var(--text); }
+  .btn-danger { background: var(--red-dim); border: 1px solid rgba(239,68,68,0.25); color: var(--red); } .btn-danger:hover { background: rgba(239,68,68,0.2); }
+  .btn-green  { background: var(--green-dim);  border: 1px solid rgba(62,207,142,0.25);  color: var(--green);  } .btn-green:hover  { background: rgba(62,207,142,0.2); }
+  .btn-purple { background: var(--purple-dim); border: 1px solid rgba(167,139,250,0.25); color: var(--purple); } .btn-purple:hover { background: rgba(167,139,250,0.2); }
+  .btn-icon { padding: 6px 9px; font-size: 14px; }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+
+  /* ── PAGER ── */
+  .pager { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pager-info { font-family: var(--mono); font-size: 11px; color: var(--text3); flex: 1; }
+
+  /* ── TABS ── */
+  .day-tabs { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 14px; }
+  .day-tab { font-family: var(--mono); font-size: 11px; padding: 5px 10px; background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; color: var(--text2); transition: all 0.15s; }
+  .day-tab:hover { border-color: var(--border2); color: var(--text); }
+  .day-tab.active    { background: var(--accent-dim); border-color: rgba(79,142,247,0.4); color: var(--accent); }
+  .day-tab.has-data  { border-color: var(--green); color: var(--green); }
+  .day-tab.has-data.active { background: var(--green-dim); }
+  .day-tab.is-vacation { border-color: var(--purple); color: var(--purple); }
+  .day-tab.is-vacation.active { background: var(--purple-dim); }
+  .day-tab.is-feiertag { border-color: var(--red); color: var(--red); }
+  .day-tab.is-feiertag.active { background: var(--red-dim); }
+
+  /* ── VACATION CARD ── */
+  .vacation-card { background: var(--bg2); border: 1px solid rgba(167,139,250,0.3); border-radius: 10px; padding: 18px 22px; margin-bottom: 14px; }
+  .vac-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+  .vac-bar-bg { background: var(--bg3); border-radius: 20px; height: 8px; overflow: hidden; }
+  .vac-bar-fill { height: 100%; border-radius: 20px; transition: width 0.5s; background: linear-gradient(90deg, var(--purple), #c084fc); }
+  .vac-bar-fill.w { background: linear-gradient(90deg, var(--orange), #fbbf24); }
+  .vac-bar-fill.d { background: linear-gradient(90deg, var(--red), #f87171); }
+  .vac-details { display: flex; gap: 18px; margin-top: 10px; flex-wrap: wrap; }
+  .vac-detail { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+  .vac-detail strong { color: var(--text2); }
+
+  .vacation-notice { background: var(--purple-dim); border: 1px solid rgba(167,139,250,0.3); border-radius: 7px; padding: 9px 14px; margin-bottom: 10px; font-size: 13px; color: var(--purple); display: flex; align-items: center; gap: 8px; }
+
+  /* ── STATS ── */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 11px; margin-bottom: 18px; }
+  .stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .stat-label { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 5px; }
+  .stat-value { font-family: var(--mono); font-size: 21px; font-weight: 600; line-height: 1; }
+  .stat-value.accent { color: var(--accent); } .stat-value.green { color: var(--green); }
+  .stat-value.orange { color: var(--orange); } .stat-value.purple { color: var(--purple); }
+  .stat-sub { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 3px; }
+
+  /* ── TABLE ── */
+  .filter-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 14px; flex-wrap: wrap; }
+  .filter-row .field { min-width: 130px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { background: var(--bg3); border-bottom: 2px solid var(--border); }
+  th { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; padding: 9px 13px; text-align: left; }
+  td { padding: 8px 13px; border-bottom: 1px solid var(--border); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr.day-group-start td { border-top: 2px solid var(--border2); }
+  tbody tr:first-child.day-group-start td { border-top: none; }
+  tbody tr:hover { background: var(--bg3); }
+  tr.vac-row td { color: var(--purple); }
+  tr.feiertag-row td { color: var(--red); }
+  .tag { display: inline-block; font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 8px; font-weight: 600; letter-spacing: 0.04em; margin-left: 5px; vertical-align: middle; }
+  .tag-bohr   { background: var(--orange-dim); border: 1px solid rgba(245,158,11,0.3); color: var(--orange); }
+  .tag-urlaub { background: var(--purple-dim); border: 1px solid rgba(167,139,250,0.3); color: var(--purple); }
+  .tag-feiertag { background: var(--red-dim); border: 1px solid rgba(239,68,68,0.3); color: var(--red); }
+
+  .actions { display: flex; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .mono { font-family: var(--mono); }
+  .scrollable { overflow-x: auto; }
+  .empty { text-align: center; padding: 36px; color: var(--text3); font-size: 14px; }
+  .empty .icon { font-size: 30px; margin-bottom: 8px; }
+
+  /* pause note */
+  .pause-note { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 6px; }
+  .pause-note span { color: var(--orange); }
+
+  #toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 11px 18px; font-size: 13px; color: var(--text); box-shadow: 0 8px 32px rgba(0,0,0,0.45); transform: translateY(16px); opacity: 0; transition: all 0.22s; z-index: 1000; max-width: 340px; }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  #toast.success { border-color: var(--green); color: var(--green); }
+  #toast.warn    { border-color: var(--orange); color: var(--orange); }
+
+  /* ── CHARTS ── */
+  .chart-card { margin-bottom: 0 !important; }
+  .donut-wrap { display: flex; align-items: center; justify-content: center; gap: 48px; flex-wrap: wrap; padding: 12px 8px; max-width: 700px; margin: 0 auto; }
+  .donut-legend { min-width: 200px; max-width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: default; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .legend-label { color: var(--text2); flex: 1; }
+  .legend-val { font-family: var(--mono); font-size: 12px; color: var(--text3); }
+  .legend-pct { font-family: var(--mono); font-size: 12px; color: var(--text3); min-width: 38px; text-align: right; }
+
+  /* ── PRINT STATS ── */
+  @media print {
+    body * { visibility: hidden; }
+    #print-stats-area, #print-stats-area * { visibility: visible; }
+    #print-stats-area { position: fixed; inset: 0; background: #fff; color: #000; padding: 28px 36px; font-family: 'IBM Plex Sans', sans-serif; }
+    .print-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 14px; margin-bottom: 22px; }
+    .print-title { font-size: 20px; font-weight: 700; color: #111; }
+    .print-sub { font-size: 12px; color: #6b7280; margin-top: 3px; font-family: 'IBM Plex Mono', monospace; }
+    .print-date { font-size: 11px; color: #9ca3af; font-family: 'IBM Plex Mono', monospace; text-align: right; }
+    .print-stats-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 24px; }
+    .print-stat { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 14px; }
+    .print-stat-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #9ca3af; margin-bottom: 4px; font-family: 'IBM Plex Mono', monospace; }
+    .print-stat-value { font-size: 22px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: #111; }
+    .print-stat-sub { font-size: 10px; color: #9ca3af; margin-top: 2px; }
+    .print-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #6b7280; margin-bottom: 10px; font-family: 'IBM Plex Mono', monospace; }
+    .print-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
+    .print-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .print-table th { background: #f9fafb; border-bottom: 2px solid #e5e7eb; padding: 7px 10px; text-align: left; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #6b7280; font-family: 'IBM Plex Mono', monospace; }
+    .print-table td { padding: 6px 10px; border-bottom: 1px solid #f3f4f6; color: #374151; font-family: 'IBM Plex Mono', monospace; font-size: 11px; }
+    .print-table tr:last-child td { border-bottom: none; }
+    .print-legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .print-footer { border-top: 1px solid #e5e7eb; padding-top: 10px; font-size: 10px; color: #9ca3af; font-family: 'IBM Plex Mono', monospace; display: flex; justify-content: space-between; margin-top: auto; }
+  }
+  @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr 1fr; } header { padding: 0 14px; } main { padding: 14px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Arbeitsdoku <span>// 2026</span></div>
+  <nav>
+    <button onclick="showPage('eingabe')">Eingabe</button>
+    <button class="active" onclick="showPage('dashboard')">Dashboard</button>
+    <button onclick="showPage('export')">Export</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ══════════════ EINGABE ══════════════ -->
+<div id="page-eingabe" class="page">
+
+  <div id="backfill-alert" class="alert alert-orange" style="display:none">
+    <span>⚠</span><span id="backfill-msg"></span>
+  </div>
+
+  <div class="section-head">
+    <h2>Tageseingabe</h2>
+    <span class="sub" id="today-label"></span>
+  </div>
+
+  <div class="pager">
+    <button class="btn btn-ghost" onclick="pageBack()">← älter</button>
+    <span class="pager-info" id="pager-info"></span>
+    <button class="btn btn-ghost" id="pager-fwd" onclick="pageForward()">neuer →</button>
+  </div>
+
+  <div class="day-tabs" id="day-tabs"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Tätigkeiten</span>
+      <span class="date-badge mono" id="active-date-label">—</span>
+    </div>
+
+    <div id="vacation-notice" class="vacation-notice" style="display:none">
+      🏖 Dieser Tag ist als <strong>&nbsp;Urlaub&nbsp;</strong> eingetragen.
+    </div>
+
+    <div id="entry-list"></div>
+
+    <p class="pause-note">Hinweis: Pausen werden automatisch nach Uhrzeit abgezogen — <span>09:00–09:15</span> (15 Min) und <span>12:00–12:30</span> (30 Min), jeweils nur wenn die Tätigkeit diesen Zeitraum überlappt.</p>
+
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+      <button class="btn btn-ghost" onclick="addEntryRow()">+ Eintrag hinzufügen</button>
+      <button class="btn btn-purple" onclick="markAsUrlaub()">🏖 Als Urlaub</button>
+      <button class="btn btn-danger" style="background:var(--red-dim);border:1px solid rgba(239,68,68,0.25);color:var(--red)" onclick="markAsFeiertag()">🎌 Als Feiertag</button>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" onclick="saveDay()">✓ Speichern</button>
+      <button class="btn btn-ghost" onclick="clearEntryRows()">✕ Leeren</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ DASHBOARD ══════════════ -->
+<div id="page-dashboard" class="page active">
+  <div class="section-head" style="justify-content:space-between">
+    <div style="display:flex;align-items:baseline;gap:12px">
+      <h2>Übersicht</h2><span class="sub" id="dash-entry-count"></span>
+    </div>
+    <button class="btn btn-ghost" onclick="printStats()" style="font-size:12px;padding:6px 13px">🖨 Statistik drucken</button>
+  </div>
+  <div id="vac-card" class="vacation-card"></div>
+  <div class="stats-grid" id="stats-grid"></div>
+
+  <!-- Diagramme -->
+  <div id="charts-row" style="display:none;margin-bottom:16px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="card chart-card">
+        <div class="card-header">
+          <span class="card-title">Tätigkeiten-Verteilung</span>
+          <span class="sub" style="font-family:var(--mono);font-size:11px;color:var(--text3)" id="donut-range-label"></span>
+        </div>
+        <div class="donut-wrap" style="max-width:100%">
+          <canvas id="donut-canvas" width="220" height="220"></canvas>
+          <div id="donut-legend" class="donut-legend"></div>
+        </div>
+      </div>
+      <div class="card chart-card" id="zinken-card" style="display:none">
+        <div class="card-header">
+          <span class="card-title" style="color:var(--orange)">⚙ Zinkenarme</span>
+          <span class="sub" style="font-family:var(--mono);font-size:11px;color:var(--text3)" id="zinken-range-label"></span>
+        </div>
+        <div id="zinken-stats-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Monatliche Aufschlüsselung -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-header">
+      <span class="card-title">Monatliche Aufschlüsselung</span>
+      <span class="sub" style="font-family:var(--mono);font-size:11px;color:var(--text3)">Nettostunden · Arbeitstage · Urlaub</span>
+    </div>
+    <div class="scrollable">
+      <table id="month-table">
+        <thead><tr>
+          <th>Monat</th>
+          <th>Arbeitstage</th>
+          <th>Netto-Std.</th>
+          <th>Bohrautomat</th>
+          <th>Urlaubstage</th>
+          <th>Ø Std./Tag</th>
+        </tr></thead>
+        <tbody id="month-table-body"></tbody>
+        <tfoot id="month-table-foot" style="border-top:2px solid var(--border)"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="filter-row">
+      <div class="field"><label>Von</label><input type="date" id="filter-from" value="2026-01-01"></div>
+      <div class="field"><label>Bis</label><input type="date" id="filter-to"></div>
+      <div class="field"><label>Tätigkeit</label><select id="filter-text"><option value="">— Alle —</option></select></div>
+      <button class="btn btn-ghost" onclick="renderDashboard()">Filtern</button>
+      <button class="btn btn-ghost" onclick="clearFilter()">Reset</button>
+    </div>
+    <div class="scrollable">
+      <table>
+        <thead><tr><th>Datum</th><th>Tätigkeit</th><th>Von</th><th>Bis</th><th>Brutto</th><th>Netto (−45 Min./Tag)</th></tr></thead>
+        <tbody id="dash-table-body"></tbody>
+      </table>
+    </div>
+    <div id="dash-empty" class="empty" style="display:none"><div class="icon">📋</div>Keine Einträge.</div>
+  </div>
+</div>
+
+<!-- ══════════════ EXPORT ══════════════ -->
+<div id="page-export" class="page">
+  <div class="section-head"><h2>Excel Export</h2><span class="sub">XLSX</span></div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">Exportieren</span></div>
+    <p style="font-size:14px;color:var(--text2);margin-bottom:16px;line-height:1.7">
+      Drei Blätter: <strong style="color:var(--text)">Alle Tätigkeiten</strong> &nbsp;|&nbsp;
+      <strong style="color:var(--orange)">Bohrautomat</strong> &nbsp;|&nbsp;
+      <strong style="color:var(--purple)">Urlaub</strong>
+    </p>
+    <div class="filter-row">
+      <div class="field"><label>Von</label><input type="date" id="exp-from" value="2026-01-01"></div>
+      <div class="field"><label>Bis</label><input type="date" id="exp-to"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-green" onclick="exportExcel()">⬇ Excel exportieren</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Bohrautomat PDF</span>
+      <span class="sub" style="font-family:var(--mono);font-size:11px;color:var(--orange)">Stundennachweis · druckfertig</span>
+    </div>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:16px;line-height:1.7">
+      Erzeugt einen druckfertigen <strong style="color:var(--orange)">Stundennachweis Bohrautomat</strong> mit Tabelle, Gesamtstunden und Unterschriftsfeld — ideal für die monatliche Abgabe.
+    </p>
+    <div class="filter-row">
+      <div class="field"><label>Von</label><input type="date" id="pdf-from" value="2026-01-01"></div>
+      <div class="field"><label>Bis</label><input type="date" id="pdf-to"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-orange" onclick="exportBohrPDF()" style="background:var(--orange-dim);border:1px solid rgba(245,158,11,0.35);color:var(--orange)">⬇ PDF exportieren</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title" style="color:var(--orange)">⚙ Zinkenarme PDF</span>
+      <span class="sub" style="font-family:var(--mono);font-size:11px;color:var(--orange)">Produktionsbericht · druckfertig</span>
+    </div>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:16px;line-height:1.7">
+      Erzeugt einen <strong style="color:var(--orange)">Zinkenarme-Produktionsbericht</strong> mit Stückzahl (aus Notizen), Gesamtgewicht (2,5 kg/Stück) und Bohrautomat-Stunden pro Tag.
+    </p>
+    <div class="filter-row">
+      <div class="field"><label>Von</label><input type="date" id="zpdf-from" value="2026-01-01"></div>
+      <div class="field"><label>Bis</label><input type="date" id="zpdf-to"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-orange" onclick="exportZinkenPDF()" style="background:var(--orange-dim);border:1px solid rgba(245,158,11,0.35);color:var(--orange)">⬇ Zinkenarme PDF</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span class="card-title">Urlaubskonto</span></div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+      <div><label>Jahresurlaub (Tage)</label><input type="number" id="vac-total-input" step="0.5" min="0" max="100" style="max-width:110px"></div>
+      <button class="btn btn-ghost" style="margin-top:16px" onclick="saveVacSettings()">Speichern</button>
+    </div>
+    <p style="font-size:12px;color:var(--text3)">Urlaubstage werden erkannt wenn Tätigkeit = „Urlaub".</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span class="card-title">Daten</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-ghost" onclick="exportJSON()">JSON Backup</button>
+      <button class="btn btn-ghost" onclick="importJSON()">JSON importieren</button>
+      <button class="btn btn-danger" onclick="clearAll()">Alle Daten löschen</button>
+    </div>
+    <input type="file" id="import-file" accept=".json" style="display:none" onchange="handleImport(event)">
+  </div>
+</div>
+
+</main>
+<div id="print-stats-area" style="display:none"></div>
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────────
+// CONFIG
+// ─────────────────────────────────────────────────
+const STORAGE_KEY  = 'arbeitsdoku_2026';
+const SETTINGS_KEY = 'arbeitsdoku_settings_2026';
+const YEAR_START   = '2026-01-01';
+// Feste Pausen (Uhrzeit-basiert, nicht pauschal)
+const PAUSEN = [
+  { von: '09:00', bis: '09:15' }, // Pause 1: 15 Min
+  { von: '12:00', bis: '12:30' }, // Pause 2: 30 Min
+];
+
+const TAETIGKEITEN = [
+  'Urlaub',
+  'Feiertag',
+  'Bohrautomat',
+  'Laser',
+  'Kanten',
+  'Tiefziehen',
+  'Stanzen',
+  'Instandhaltung',
+  'Reparatur',
+  'IT',
+  'Werk 2',
+  'Versand',
+];
+
+// Vordefinierte Zeiten – häufigste oben, danach 15-Min-Raster
+const STD_ZEITEN = [
+  '06:00','06:15','06:30','06:45',
+  '07:00','07:15','07:30','07:45',
+  '08:00','08:15','08:30','08:45',
+  '09:00','09:15','09:30','09:45',
+  '10:00','10:15','10:30','10:45',
+  '11:00','11:15','11:30','11:45',
+  '12:00','12:15','12:30','12:45',
+  '13:00','13:15','13:30','13:45',
+  '14:00','14:15','14:30','14:45',
+  '15:00','15:15','15:30','15:45',
+  '16:00','16:30','17:00','17:30','18:00',
+];
+const DEFAULT_VON = '06:00';
+const DEFAULT_BIS = '14:45';
+
+// ─────────────────────────────────────────────────
+// STORAGE
+// ─────────────────────────────────────────────────
+function loadData()     { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; } }
+function saveData(d)    { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+function loadSettings() { try { return Object.assign({vacTotal:40.5}, JSON.parse(localStorage.getItem(SETTINGS_KEY))||{}); } catch { return {vacTotal:40.5}; } }
+function saveSettings(s){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+
+function saveVacSettings() {
+  const v = parseFloat(document.getElementById('vac-total-input').value);
+  if (isNaN(v)) return;
+  const s = loadSettings(); s.vacTotal = v; saveSettings(s);
+  toast('✓ Urlaubskonto gespeichert', 'success');
+}
+
+// ─────────────────────────────────────────────────
+// DATE HELPERS  (timezone-safe: lokale Komponenten, kein toISOString)
+// ─────────────────────────────────────────────────
+const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+
+// Erstellt Date aus YYYY-MM-DD ohne UTC-Verschiebung
+function localDate(str) {
+  const [y,m,d] = str.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+// Date -> 'YYYY-MM-DD' (lokal)
+function localStr(dt) {
+  return dt.getFullYear() + '-' +
+    String(dt.getMonth()+1).padStart(2,'0') + '-' +
+    String(dt.getDate()).padStart(2,'0');
+}
+// Heutiges Datum lokal
+function today() { return localStr(new Date()); }
+
+function dateLabel(str) {
+  const dt = localDate(str);
+  const [y,m,day] = str.split('-');
+  return WD[dt.getDay()] + ', ' + day + '.' + m + '.' + y;
+}
+function workdaysInRange(from, to) {
+  const days = [];
+  let d = localDate(from);
+  const end = localDate(to);
+  while (d <= end) {
+    const dow = d.getDay();
+    if (dow >= 1 && dow <= 5) days.push(localStr(d));
+    d.setDate(d.getDate()+1);
+  }
+  return days;
+}
+function missingWorkdays() {
+  const data = loadData();
+  const lw = lastWorkday();
+  // all workdays from start up to and including last workday
+  const all = workdaysInRange(YEAR_START, lw);
+  return all.filter(d => !data[d]?.length && !isFeiertag(d, data));
+}
+
+// ─────────────────────────────────────────────────
+// VACATION
+// ─────────────────────────────────────────────────
+function isVacDay(date, data) { return (data[date]||[]).some(e => e.taetigkeit === 'Urlaub'); }
+function isFeiertag(date, data) { return (data[date]||[]).some(e => e.taetigkeit === 'Feiertag'); }
+function countVacDays(data) {
+  const lw = lastWorkday();
+  return Object.keys(data).filter(d => d >= YEAR_START && d <= lw && isVacDay(d, data)).length;
+}
+
+// ─────────────────────────────────────────────────
+// TIME CALC  (Pausen werden per Überschneidung abgezogen)
+// ─────────────────────────────────────────────────
+function toMins(t) {
+  if (!t) return null;
+  const [h,m] = t.split(':').map(Number);
+  return h * 60 + m;
+}
+function minsFmt(m) {
+  if (m == null || m < 0) return '—';
+  const h = Math.floor(m/60), min = m%60;
+  return h > 0 ? `${h}h${min > 0 ? min+'m' : ''}` : `${min}m`;
+}
+function calcBrutto(von, bis) {
+  const v = toMins(von), b = toMins(bis);
+  if (v == null || b == null) return null;
+  const diff = b - v;
+  return diff > 0 ? diff : null;
+}
+
+// Berechnet wie viele Pausenminuten in einem Zeitfenster [von, bis] fallen
+function pauseMinsForEntry(von, bis) {
+  const v = toMins(von), b = toMins(bis);
+  if (v == null || b == null) return 0;
+  let total = 0;
+  PAUSEN.forEach(p => {
+    const pv = toMins(p.von), pb = toMins(p.bis);
+    // Überschneidung: max(0, min(b,pb) - max(v,pv))
+    const overlap = Math.max(0, Math.min(b, pb) - Math.max(v, pv));
+    total += overlap;
+  });
+  return total;
+}
+
+// Netto für einen einzelnen Eintrag (für Live-Anzeige im Formular)
+function calcNettoRaw(von, bis) {
+  return calcBrutto(von, bis);
+}
+function calcNetto(von, bis) {
+  const brutto = calcBrutto(von, bis);
+  if (brutto == null) return null;
+  return Math.max(0, brutto - pauseMinsForEntry(von, bis));
+}
+
+// ─────────────────────────────────────────────────
+// NAVIGATION
+// ─────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  ['eingabe','dashboard','export'].forEach((p,i)=>{ if(p===id) document.querySelectorAll('nav button')[i].classList.add('active'); });
+  if (id==='dashboard') { populateFilterDropdown(); renderDashboard(); }
+  if (id==='export') {
+    document.getElementById('vac-total-input').value = loadSettings().vacTotal;
+    // Set PDF date range defaults to current month if not yet set
+    if (!document.getElementById('pdf-to').value) {
+      const now = new Date();
+      const y = now.getFullYear(), m = now.getMonth();
+      const firstDay = `${y}-${String(m+1).padStart(2,'0')}-01`;
+      const lastDay  = localStr(new Date(y, m+1, 0));
+      document.getElementById('pdf-from').value = firstDay;
+      document.getElementById('pdf-to').value   = lastDay;
+      document.getElementById('zpdf-from').value = firstDay;
+      document.getElementById('zpdf-to').value   = lastDay;
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────
+// PAGER + TABS
+// ─────────────────────────────────────────────────
+let pageOffset = 0;
+const PAGE_SIZE = 15;
+
+// Returns today if weekday, otherwise last Friday
+function lastWorkday() {
+  const d = new Date(); // local now
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate()-1);
+  return localStr(d);
+}
+
+let activeDate = lastWorkday();
+
+function allWorkdays() { return workdaysInRange(YEAR_START, lastWorkday()).reverse(); }
+
+function buildTabs() {
+  const all = allWorkdays(), data = loadData();
+  const maxOff = Math.max(0, Math.ceil(all.length/PAGE_SIZE)-1);
+  if (pageOffset > maxOff) pageOffset = maxOff;
+  if (pageOffset < 0)  pageOffset = 0;
+
+  const slice = all.slice(pageOffset*PAGE_SIZE, pageOffset*PAGE_SIZE+PAGE_SIZE);
+  const missing = missingWorkdays().length, t = lastWorkday();
+
+  document.getElementById('pager-info').textContent =
+    `Seite ${pageOffset+1}/${maxOff+1}  ·  ${all.length} Arbeitstage  ·  ${missing} fehlen noch`;
+  document.getElementById('pager-fwd').disabled = pageOffset === 0;
+
+  const cont = document.getElementById('day-tabs');
+  cont.innerHTML = '';
+  slice.forEach(d => {
+    const hasData = !!data[d]?.length, isVac = isVacDay(d, data), isFt = isFeiertag(d, data), isToday = d===t;
+    let cls = 'day-tab';
+    if (d===activeDate) cls += ' active';
+    if (isFt) cls += ' is-feiertag';
+    else if (isVac) cls += ' is-vacation';
+    else if (hasData) cls += ' has-data';
+    const [,m,day] = d.split('-');
+    const wd = WD[localDate(d).getDay()];
+    let label = `${wd} ${day}.${m}`;
+    if (isToday) label = '▶ ' + label;
+    if (isVac) label += ' 🏖';
+    if (isFt) label += ' 🎌';
+    const btn = document.createElement('button');
+    btn.className = cls; btn.textContent = label;
+    btn.title = dateLabel(d) + (!hasData&&!isToday ? ' — fehlt noch' : '');
+    btn.onclick = () => selectDay(d, btn);
+    cont.appendChild(btn);
+  });
+}
+
+function pageBack()    { pageOffset++; buildTabs(); }
+function pageForward() { pageOffset = Math.max(0,pageOffset-1); buildTabs(); }
+
+function selectDay(d, btn) {
+  activeDate = d;
+  document.querySelectorAll('.day-tab').forEach(b=>b.classList.remove('active'));
+  btn?.classList.add('active');
+  document.getElementById('active-date-label').textContent = dateLabel(d);
+  loadDayEntries(d);
+}
+
+// ─────────────────────────────────────────────────
+// TIME SELECT WIDGET
+// ─────────────────────────────────────────────────
+function makeTimeOpts(selected) {
+  // Add selected if not in list
+  const times = STD_ZEITEN.includes(selected) || !selected
+    ? STD_ZEITEN
+    : [...STD_ZEITEN, selected].sort();
+  let html = `<option value="">—</option>`;
+  times.forEach(t => {
+    html += `<option value="${t}" ${t===selected?'selected':''}>${t}</option>`;
+  });
+  html += `<option value="__manual__">✎ Manuell…</option>`;
+  return html;
+}
+
+function buildTimeWidget(id, defaultVal, side) {
+  // side: 'von' or 'bis'
+  const wrap = document.createElement('div');
+  wrap.className = 'time-wrap';
+  wrap.id = `tw_${side}_${id}`;
+
+  const sel = document.createElement('select');
+  sel.className = 'time-select';
+  sel.id = `ts_${side}_${id}`;
+  sel.innerHTML = makeTimeOpts(defaultVal);
+
+  const manInput = document.createElement('input');
+  manInput.type = 'time';
+  manInput.className = 'time-manual';
+  manInput.id = `tm_${side}_${id}`;
+  manInput.value = defaultVal || '';
+
+  sel.addEventListener('change', function() {
+    if (this.value === '__manual__') {
+      this.style.display = 'none';
+      manInput.style.display = 'block';
+      manInput.focus();
+      manInput.addEventListener('change', () => refreshDur(id), {once:false});
+      manInput.addEventListener('input', () => refreshDur(id));
+    } else {
+      refreshDur(id);
+    }
+  });
+  sel.addEventListener('change', () => refreshDur(id));
+
+  wrap.appendChild(sel);
+  wrap.appendChild(manInput);
+  return wrap;
+}
+
+function getTimeVal(id, side) {
+  const sel  = document.getElementById(`ts_${side}_${id}`);
+  const man  = document.getElementById(`tm_${side}_${id}`);
+  if (!sel) return '';
+  if (sel.style.display === 'none') return man?.value || '';
+  return sel.value === '__manual__' ? (man?.value||'') : (sel.value||'');
+}
+
+function setTimeVal(id, side, val) {
+  const sel = document.getElementById(`ts_${side}_${id}`);
+  const man = document.getElementById(`tm_${side}_${id}`);
+  if (!sel) return;
+  if (STD_ZEITEN.includes(val)) {
+    sel.value = val;
+    sel.style.display = '';
+    man.style.display = 'none';
+  } else if (val) {
+    // custom
+    const existing = [...sel.options].find(o=>o.value===val);
+    if (!existing) {
+      const o = new Option(val, val); sel.add(o);
+    }
+    sel.value = val;
+    sel.style.display = '';
+    man.style.display = 'none';
+  }
+}
+
+// ─────────────────────────────────────────────────
+// ENTRY ROWS
+// ─────────────────────────────────────────────────
+function makeEntryRow(edata = {}) {
+  const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
+
+  // Outer block wrapper
+  const block = document.createElement('div');
+  block.className = 'entry-block'; block.id = 'block_' + id;
+
+  const row = document.createElement('div');
+  row.className = 'form-grid'; row.id = id;
+  const isFirst = !document.querySelector('#entry-list .entry-block');
+  const isVac   = edata.taetigkeit === 'Urlaub';
+
+  // Tätigkeit select
+  const tDiv = document.createElement('div');
+  if (isFirst) { const lbl=document.createElement('label'); lbl.textContent='Tätigkeit'; tDiv.appendChild(lbl); }
+  const tSel = document.createElement('select');
+  tSel.id = `tae_${id}`;
+  let opts = `<option value="">— auswählen —</option>`;
+  TAETIGKEITEN.forEach(t => { opts += `<option value="${t}" ${edata.taetigkeit===t?'selected':''}>${t}</option>`; });
+  opts += `<option value="__custom__">Eigene Eingabe…</option>`;
+  tSel.innerHTML = opts;
+  // restore custom
+  if (edata.taetigkeit && !TAETIGKEITEN.includes(edata.taetigkeit) && edata.taetigkeit !== '') {
+    const o = new Option(edata.taetigkeit, edata.taetigkeit, true, true); tSel.add(o);
+  }
+  tSel.addEventListener('change', function() {
+    if (this.value === '__custom__') {
+      const val = prompt('Tätigkeit eingeben:');
+      if (val?.trim()) { const o=new Option(val.trim(),val.trim(),true,true); this.add(o); this.value=val.trim(); }
+      else this.value = '';
+    }
+    refreshDur(id);
+    updateVacNotice();
+  });
+  tDiv.appendChild(tSel);
+
+  // Von
+  const vonDiv = document.createElement('div');
+  if (isFirst) { const lbl=document.createElement('label'); lbl.textContent='Von'; vonDiv.appendChild(lbl); }
+  vonDiv.appendChild(buildTimeWidget(id, edata.von || (isVac?'':DEFAULT_VON), 'von'));
+
+  // Bis
+  const bisDiv = document.createElement('div');
+  if (isFirst) { const lbl=document.createElement('label'); lbl.textContent='Bis'; bisDiv.appendChild(lbl); }
+  bisDiv.appendChild(buildTimeWidget(id, edata.bis || (isVac?'':DEFAULT_BIS), 'bis'));
+
+  // Dauer (brutto)
+  const durDiv = document.createElement('div');
+  if (isFirst) { const lbl=document.createElement('label'); lbl.textContent='Brutto'; durDiv.appendChild(lbl); }
+  const durEl = document.createElement('div');
+  durEl.className = 'duration-display' + (isVac?' vac':'');
+  durEl.id = `dur_${id}`;
+  durEl.textContent = isVac ? '1 Tag' : '—';
+  durDiv.appendChild(durEl);
+
+  // Delete + Notiz-Toggle
+  const delDiv = document.createElement('div');
+  delDiv.style.cssText = 'display:flex;align-items:flex-end;gap:4px';
+
+  const noteToggle = document.createElement('button');
+  noteToggle.className = 'note-toggle' + (edata.notiz ? ' has-note' : '');
+  noteToggle.id = `ntog_${id}`;
+  noteToggle.title = 'Notiz hinzufügen';
+  noteToggle.textContent = edata.notiz ? '📝' : '✎';
+  noteToggle.type = 'button';
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'btn btn-danger btn-icon';
+  delBtn.title = 'Löschen';
+  delBtn.textContent = '✕';
+  delBtn.onclick = () => { block.remove(); updateVacNotice(); };
+  delDiv.appendChild(noteToggle);
+  delDiv.appendChild(delBtn);
+
+  row.appendChild(tDiv);
+  row.appendChild(vonDiv);
+  row.appendChild(bisDiv);
+  row.appendChild(durDiv);
+  row.appendChild(delDiv);
+
+  // Note row (hidden by default unless has content)
+  const noteRow = document.createElement('div');
+  noteRow.className = 'note-row' + (edata.notiz ? ' open' : '');
+  noteRow.id = `nrow_${id}`;
+  const noteInput = document.createElement('textarea');
+  noteInput.className = 'note-input';
+  noteInput.id = `note_${id}`;
+  noteInput.placeholder = 'Notiz (optional)…';
+  noteInput.value = edata.notiz || '';
+  noteInput.rows = 1;
+  noteInput.addEventListener('input', () => {
+    const hasText = noteInput.value.trim().length > 0;
+    noteToggle.className = 'note-toggle' + (hasText ? ' has-note' : '');
+    noteToggle.textContent = hasText ? '📝' : '✎';
+  });
+  noteRow.appendChild(noteInput);
+
+  noteToggle.onclick = () => {
+    const open = noteRow.classList.toggle('open');
+    if (open) noteInput.focus();
+  };
+
+  block.appendChild(row);
+  block.appendChild(noteRow);
+  document.getElementById('entry-list').appendChild(block);
+
+  if (!isVac && edata.von && edata.bis) refreshDur(id);
+}
+
+function refreshDur(id) {
+  const el = document.getElementById(`dur_${id}`); if (!el) return;
+  const tSel = document.getElementById(`tae_${id}`);
+  const isVac = tSel?.value === 'Urlaub';
+  const isFt  = tSel?.value === 'Feiertag';
+  if (isVac) { el.className='duration-display vac'; el.textContent='1 Tag'; return; }
+  if (isFt)  { el.className='duration-display'; el.style.color='var(--red)'; el.textContent='Feiertag'; return; }
+  el.className = 'duration-display';
+  const von = getTimeVal(id,'von'), bis = getTimeVal(id,'bis');
+  const brutto = calcBrutto(von, bis);
+  el.textContent = brutto != null ? minsFmt(brutto) : '—';
+  el.style.color = brutto != null && brutto > 0 ? 'var(--green)' : 'var(--red)';
+}
+
+function addEntryRow()    { makeEntryRow(); }
+function clearEntryRows() { document.getElementById('entry-list').innerHTML=''; makeEntryRow(); updateVacNotice(); }
+function markAsUrlaub()   { document.getElementById('entry-list').innerHTML=''; makeEntryRow({taetigkeit:'Urlaub'}); updateVacNotice(); }
+function markAsFeiertag() { document.getElementById('entry-list').innerHTML=''; makeEntryRow({taetigkeit:'Feiertag'}); updateVacNotice(); }
+
+function updateVacNotice() {
+  const selects = [...document.querySelectorAll('[id^="tae_"]')];
+  const hasVac = selects.some(s=>s.value==='Urlaub');
+  const hasFt  = selects.some(s=>s.value==='Feiertag');
+  const notice = document.getElementById('vacation-notice');
+  if (hasFt) {
+    notice.style.display = 'flex';
+    notice.innerHTML = '🎌 Dieser Tag ist als <strong>&nbsp;Feiertag&nbsp;</strong> eingetragen — wird nicht gewertet.';
+    notice.style.background = 'var(--red-dim)';
+    notice.style.borderColor = 'rgba(239,68,68,0.3)';
+    notice.style.color = 'var(--red)';
+  } else if (hasVac) {
+    notice.style.display = 'flex';
+    notice.innerHTML = '🏖 Dieser Tag ist als <strong>&nbsp;Urlaub&nbsp;</strong> eingetragen.';
+    notice.style.background = 'var(--purple-dim)';
+    notice.style.borderColor = 'rgba(167,139,250,0.3)';
+    notice.style.color = 'var(--purple)';
+  } else {
+    notice.style.display = 'none';
+  }
+}
+
+// ─────────────────────────────────────────────────
+// SAVE DAY
+// ─────────────────────────────────────────────────
+function saveDay() {
+  const blocks = [...document.querySelectorAll('#entry-list .entry-block')];
+  const entries = []; let valid = true;
+
+  blocks.forEach(block => {
+    const id  = block.id.replace('block_', '');
+    const tSel = document.getElementById(`tae_${id}`);
+    let taetigkeit = tSel?.value;
+    if (!taetigkeit || taetigkeit==='— auswählen —') return;
+    if (taetigkeit==='__custom__') taetigkeit = tSel.options[tSel.selectedIndex]?.text||'';
+    const isVac = taetigkeit === 'Urlaub';
+    const isFt  = taetigkeit === 'Feiertag';
+    const von = (isVac||isFt) ? '' : getTimeVal(id,'von');
+    const bis = (isVac||isFt) ? '' : getTimeVal(id,'bis');
+    if (!isVac && !isFt && (!von||!bis)) { toast('Bitte Von/Bis bei allen Tätigkeiten ausfüllen.','warn'); valid=false; return; }
+    const brutto = (isVac||isFt) ? null : calcBrutto(von,bis);
+    const notiz = (document.getElementById(`note_${id}`)?.value || '').trim();
+    entries.push({
+      taetigkeit, von, bis,
+      bruttoMins: brutto,
+      nettoMins: null,
+      dauer: isVac ? '1 Tag' : isFt ? 'Feiertag' : minsFmt(brutto),
+      urlaub: isVac,
+      feiertag: isFt,
+      notiz: notiz || undefined
+    });
+  });
+
+  if (!valid) return;
+  if (!entries.length) { toast('Keine Einträge.','warn'); return; }
+
+  // Pause per Eintrag nach Zeitüberschneidung abziehen
+  const nonVacEntries = entries.filter(e => !e.urlaub && !e.feiertag);
+  if (nonVacEntries.length > 0) {
+    nonVacEntries.forEach(e => {
+      const pause = pauseMinsForEntry(e.von, e.bis);
+      e.nettoMins = Math.max(0, (e.bruttoMins || 0) - pause);
+      e.dauer = minsFmt(e.nettoMins);
+    });
+  }
+
+  const data = loadData(); data[activeDate] = entries; saveData(data);
+  toast('✓ Gespeichert: ' + dateLabel(activeDate), 'success');
+  buildTabs();
+}
+
+// ─────────────────────────────────────────────────
+// INIT EINGABE
+// ─────────────────────────────────────────────────
+function initEingabe() {
+  document.getElementById('today-label').textContent = dateLabel(lastWorkday());
+  const missing = missingWorkdays();
+  const alertEl = document.getElementById('backfill-alert');
+  if (missing.length) {
+    alertEl.style.display = 'flex';
+    document.getElementById('backfill-msg').textContent =
+      `${missing.length} Arbeitstage fehlen — ältester: ${dateLabel(missing[0])} — mit „← älter" nachtragen.`;
+  } else {
+    alertEl.style.display = 'none';
+  }
+  buildTabs();
+  loadDayEntries(activeDate);
+  document.getElementById('active-date-label').textContent = dateLabel(activeDate);
+}
+
+function loadDayEntries(d) {
+  const data = loadData(), entries = data[d]||[];
+  document.getElementById('entry-list').innerHTML = '';
+  entries.length ? entries.forEach(e=>makeEntryRow(e)) : makeEntryRow();
+  updateVacNotice();
+}
+
+// ─────────────────────────────────────────────────
+// DASHBOARD
+// ─────────────────────────────────────────────────
+function renderDashboard() {
+  const data=loadData(), settings=loadSettings();
+  const from=document.getElementById('filter-from').value;
+  const to  =document.getElementById('filter-to').value;
+  const txt =document.getElementById('filter-text').value;
+
+  // Vacation card
+  const vacUsed=countVacDays(data), vacTotal=settings.vacTotal, vacLeft=vacTotal-vacUsed;
+  const vacPct=Math.min(100,(vacUsed/vacTotal)*100);
+  const barCls=vacPct>=90?'d':vacPct>=70?'w':'';
+  const yearEnd=today().slice(0,4)+'-12-31';
+  const wdLeft=workdaysInRange(today(),yearEnd).length;
+  document.getElementById('vac-card').innerHTML = `
+    <div class="vac-header">
+      <div>
+        <div class="stat-label" style="margin-bottom:4px">Urlaubskonto ${today().slice(0,4)}</div>
+        <div style="font-family:var(--mono);font-size:24px;font-weight:600;color:var(--purple)">${Number.isInteger(vacLeft)?vacLeft:vacLeft.toFixed(1)} Tage übrig</div>
+      </div>
+      <div style="text-align:right">
+        <div class="stat-label" style="margin-bottom:4px">Verbraucht / Gesamt</div>
+        <div style="font-family:var(--mono);font-size:20px;font-weight:600;color:var(--text2)">${vacUsed} / ${vacTotal}</div>
+      </div>
+    </div>
+    <div class="vac-bar-bg"><div class="vac-bar-fill ${barCls}" style="width:${vacPct.toFixed(1)}%"></div></div>
+    <div class="vac-details">
+      <div class="vac-detail">Jahresurlaub: <strong>${vacTotal} Tage</strong></div>
+      <div class="vac-detail">Genommen: <strong>${vacUsed}</strong></div>
+      <div class="vac-detail">Rest: <strong style="color:var(--purple)">${Number.isInteger(vacLeft)?vacLeft:vacLeft.toFixed(1)}</strong></div>
+      <div class="vac-detail">Restliche Arbeitstage: <strong>${wdLeft}</strong></div>
+    </div>`;
+
+  // ── MONATLICHE AUFSCHLÜSSELUNG ──
+  // Alle Einträge aus data zusammenstellen (ungefiltert nach Datum für Monatsübersicht)
+  const MONTH_NAMES = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const monthMap = {}; // 'YYYY-MM' -> { nettoMins, bruttoMins, bohrMins, workDays:Set, vacDays:Set }
+  Object.entries(data).forEach(([date, entries]) => {
+    const key = date.slice(0,7); // 'YYYY-MM'
+    if (!monthMap[key]) monthMap[key] = { nettoMins:0, bohrMins:0, workDays:new Set(), vacDays:new Set() };
+    const m = monthMap[key];
+    const hasVac = entries.some(e=>e.urlaub);
+    const hasFt  = entries.some(e=>e.feiertag);
+    if (hasVac) { m.vacDays.add(date); return; }
+    if (hasFt)  { return; } // Feiertage: weder Arbeitstag noch Urlaubstag
+    m.workDays.add(date);
+    entries.forEach(e => {
+      m.nettoMins += (e.nettoMins||0);
+      if (e.taetigkeit==='Bohrautomat') m.bohrMins += (e.nettoMins||0);
+    });
+  });
+
+  const sortedMonths = Object.keys(monthMap).sort();
+  let totalNettoAll=0, totalBohrAll=0, totalWdAll=0, totalVacAll=0;
+  const monthRows = sortedMonths.map(key => {
+    const m = monthMap[key];
+    const [y, mo] = key.split('-');
+    const label = `${MONTH_NAMES[parseInt(mo,10)-1]} ${y}`;
+    const wd = m.workDays.size, vd = m.vacDays.size;
+    const avg = wd > 0 ? Math.round(m.nettoMins / wd) : 0;
+    totalNettoAll += m.nettoMins; totalBohrAll += m.bohrMins;
+    totalWdAll += wd; totalVacAll += vd;
+    return `<tr>
+      <td class="mono" style="color:var(--text2);font-weight:600">${label}</td>
+      <td class="mono" style="color:var(--accent)">${wd}</td>
+      <td class="mono" style="color:var(--green)">${minsFmt(m.nettoMins)}</td>
+      <td class="mono" style="color:var(--orange)">${m.bohrMins>0?minsFmt(m.bohrMins):'—'}</td>
+      <td class="mono" style="color:var(--purple)">${vd>0?vd:'—'}</td>
+      <td class="mono" style="color:var(--text3)">${wd>0?minsFmt(avg):'—'}</td>
+    </tr>`;
+  });
+  document.getElementById('month-table-body').innerHTML = monthRows.join('') || `<tr><td colspan="6" class="empty">Noch keine Daten.</td></tr>`;
+  const avgAll = totalWdAll>0 ? Math.round(totalNettoAll/totalWdAll) : 0;
+  document.getElementById('month-table-foot').innerHTML = `<tr style="font-weight:600">
+    <td class="mono" style="color:var(--text3);font-size:11px;text-transform:uppercase;letter-spacing:0.08em">Gesamt</td>
+    <td class="mono" style="color:var(--accent)">${totalWdAll}</td>
+    <td class="mono" style="color:var(--green)">${minsFmt(totalNettoAll)}</td>
+    <td class="mono" style="color:var(--orange)">${totalBohrAll>0?minsFmt(totalBohrAll):'—'}</td>
+    <td class="mono" style="color:var(--purple)">${totalVacAll>0?totalVacAll:'—'}</td>
+    <td class="mono" style="color:var(--text3)">${totalWdAll>0?minsFmt(avgAll):'—'}</td>
+  </tr>`;
+
+  // Filter für Einzel-Tabelle
+  let rows=[];
+  Object.entries(data).forEach(([date,entries])=>entries.forEach(e=>rows.push({date,...e})));
+  rows.sort((a,b)=>b.date.localeCompare(a.date));
+  if(from) rows=rows.filter(r=>r.date>=from);
+  if(to)   rows=rows.filter(r=>r.date<=to);
+  if(txt)  rows=rows.filter(r=>r.taetigkeit===txt);
+
+  const nettoMins  = rows.filter(r=>!r.urlaub&&!r.feiertag).reduce((s,r)=>s+(r.nettoMins||0),0);
+  const bohrMins   = rows.filter(r=>r.taetigkeit==='Bohrautomat').reduce((s,r)=>s+(r.nettoMins||0),0);
+  const workDays   = new Set(rows.filter(r=>!r.urlaub&&!r.feiertag).map(r=>r.date)).size;
+  const vacF       = new Set(rows.filter(r=>r.urlaub).map(r=>r.date)).size;
+
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Arbeitstage</div><div class="stat-value accent">${workDays}</div><div class="stat-sub">im Zeitraum</div></div>
+    <div class="stat-card"><div class="stat-label">Nettostunden</div><div class="stat-value green">${minsFmt(nettoMins)}</div><div class="stat-sub">nach Pause</div></div>
+    <div class="stat-card"><div class="stat-label">Bohrautomat</div><div class="stat-value orange">${minsFmt(bohrMins)}</div><div class="stat-sub">netto</div></div>
+    <div class="stat-card"><div class="stat-label">Urlaubstage</div><div class="stat-value purple">${vacF}</div><div class="stat-sub">im Zeitraum</div></div>
+    <div class="stat-card"><div class="stat-label">Einträge</div><div class="stat-value">${rows.length}</div><div class="stat-sub">gesamt</div></div>
+  `;
+  document.getElementById('dash-entry-count').textContent = rows.length+' Einträge';
+
+  // Update donut range label
+  const fromLbl = from ? from.split('-').reverse().join('.') : 'Anfang';
+  const toLbl   = (to||today()).split('-').reverse().join('.');
+  const donutLbl = document.getElementById('donut-range-label');
+  if (donutLbl) donutLbl.textContent = `${fromLbl} – ${toLbl}`;
+
+  renderCharts(rows);
+
+  const tbody=document.getElementById('dash-table-body'), empty=document.getElementById('dash-empty');
+  if(!rows.length){tbody.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+
+  // Datum-Gruppierung: gleiche Daten zusammenfassen
+  const grouped = [];
+  rows.forEach(r => {
+    const last = grouped[grouped.length - 1];
+    if (last && last.date === r.date) {
+      last.entries.push(r);
+    } else {
+      grouped.push({ date: r.date, entries: [r] });
+    }
+  });
+
+  tbody.innerHTML = grouped.map(group => {
+    return group.entries.map((r, i) => {
+      const isFirst = i === 0;
+      const span = group.entries.length;
+      const dateTd = isFirst
+        ? `<td class="mono" style="color:var(--text2);vertical-align:top;padding-top:10px" rowspan="${span}">${dateLabel(r.date)}</td>`
+        : '';
+      return `<tr class="${r.urlaub?'vac-row':r.feiertag?'feiertag-row':''}${isFirst?' day-group-start':''}">
+        ${dateTd}
+        <td>${r.taetigkeit}${r.taetigkeit==='Bohrautomat'?'<span class="tag tag-bohr">BOHR</span>':''}${r.urlaub?'<span class="tag tag-urlaub">🏖</span>':''}${r.feiertag?'<span class="tag tag-feiertag">🎌</span>':''}${r.notiz?`<div style="font-size:11px;color:var(--text3);margin-top:3px;font-style:italic">📝 ${r.notiz}</div>`:''}</td>
+        <td class="mono">${r.von||'—'}</td>
+        <td class="mono">${r.bis||'—'}</td>
+        <td class="mono" style="color:var(--text3)">${r.bruttoMins!=null?minsFmt(r.bruttoMins):'—'}</td>
+        <td class="mono" style="color:${r.urlaub?'var(--purple)':r.feiertag?'var(--red)':'var(--green)'}">${r.urlaub?'1 Tag':r.feiertag?'Feiertag':minsFmt(r.nettoMins)}</td>
+      </tr>`;
+    }).join('');
+  }).join('');
+}
+
+// ─────────────────────────────────────────────────
+// CHARTS
+// ─────────────────────────────────────────────────
+
+// Palette: one color per Tätigkeit (excluding Urlaub/Feiertag)
+const CHART_COLORS = {
+  'Bohrautomat':  '#f59e0b',
+  'Laser':        '#4f8ef7',
+  'Kanten':       '#3ecf8e',
+  'Tiefziehen':   '#a78bfa',
+  'Stanzen':      '#f472b6',
+  'Instandhaltung':'#34d399',
+  'Reparatur':    '#fb923c',
+  'IT':           '#60a5fa',
+  'Werk 2':       '#e879f9',
+  'Versand':      '#94a3b8',
+};
+function colorFor(t) { return CHART_COLORS[t] || '#64748b'; }
+
+function renderCharts(rows) {
+  // Only work entries (no Urlaub/Feiertag)
+  const workRows = rows.filter(r => !r.urlaub && !r.feiertag && r.nettoMins > 0);
+
+  // ── DONUT ──
+  const totals = {};
+  workRows.forEach(r => {
+    totals[r.taetigkeit] = (totals[r.taetigkeit] || 0) + (r.nettoMins || 0);
+  });
+  const entries = Object.entries(totals).sort((a,b) => b[1]-a[1]);
+  const totalMins = entries.reduce((s,[,m]) => s+m, 0);
+
+  const chartsRow = document.getElementById('charts-row');
+  if (!entries.length) { chartsRow.style.display = 'none'; return; }
+  chartsRow.style.display = 'block';
+
+  const donut = document.getElementById('donut-canvas');
+  const dCtx = donut.getContext('2d');
+  const SIZE = 220;
+  const R = 92, r = 55, cx = SIZE/2, cy = SIZE/2;
+  dCtx.clearRect(0, 0, SIZE, SIZE);
+
+  let angle = -Math.PI / 2;
+  const GAP = 0.025;
+  entries.forEach(([name, mins]) => {
+    const slice = (mins / totalMins) * (Math.PI * 2 - GAP * entries.length);
+    dCtx.beginPath();
+    dCtx.moveTo(cx, cy);
+    dCtx.arc(cx, cy, R, angle + GAP/2, angle + GAP/2 + slice);
+    dCtx.closePath();
+    dCtx.fillStyle = colorFor(name);
+    dCtx.fill();
+    angle += slice + GAP;
+  });
+  // Centre hole
+  dCtx.beginPath();
+  dCtx.arc(cx, cy, r, 0, Math.PI*2);
+  dCtx.fillStyle = '#181c27';
+  dCtx.fill();
+  // Centre text
+  const hours = (totalMins/60).toFixed(1);
+  dCtx.fillStyle = '#e2e8f0';
+  dCtx.font = 'bold 22px IBM Plex Mono, monospace';
+  dCtx.textAlign = 'center';
+  dCtx.textBaseline = 'middle';
+  dCtx.fillText(hours+'h', cx, cy-9);
+  dCtx.font = '11px IBM Plex Sans, sans-serif';
+  dCtx.fillStyle = '#64748b';
+  dCtx.fillText('gesamt', cx, cy+12);
+
+  // Legend
+  const legend = document.getElementById('donut-legend');
+  legend.innerHTML = entries.map(([name, mins]) => {
+    const pct = ((mins/totalMins)*100).toFixed(0);
+    const h = (mins/60).toFixed(1);
+    return `<div class="legend-item">
+      <div class="legend-dot" style="background:${colorFor(name)}"></div>
+      <span class="legend-label">${name}</span>
+      <span class="legend-val">${h}h</span>
+      <span class="legend-pct">${pct}%</span>
+    </div>`;
+  }).join('');
+
+  // ── ZINKENARME PANEL ──
+  renderZinkenPanel(rows);
+}
+
+// ─────────────────────────────────────────────────
+// ZINKENARME HELPERS
+// ─────────────────────────────────────────────────
+const ZINKEN_WEIGHT_KG = 2.5; // kg pro Zinkenarm
+
+// Versucht Stückzahl aus Notiz zu lesen (z.B. "32 Stück", "32x", "32 Zinkenarme", "32")
+function parseZinken(notiz) {
+  if (!notiz) return null;
+  // Patterns: "32 Stück", "32 stk", "32x", "32 Zinkenarme", "32 Zinkenarm", standalone number
+  const m = notiz.match(/(\d+)\s*(?:stück|stk|x|zinkenarm(?:e)?)/i)
+           || notiz.match(/^(\d+)$/)
+           || notiz.match(/(\d+)/);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    return n > 0 && n < 10000 ? n : null;
+  }
+  return null;
+}
+
+function getZinkenData(rows) {
+  // Only Bohrautomat entries with a note containing a number
+  const bohrRows = rows.filter(r => r.taetigkeit === 'Bohrautomat' && r.notiz);
+  const byDate = {};
+  bohrRows.forEach(r => {
+    const n = parseZinken(r.notiz);
+    if (n !== null) {
+      if (!byDate[r.date]) byDate[r.date] = { stueck: 0, mins: 0 };
+      byDate[r.date].stueck += n;
+      byDate[r.date].mins += (r.nettoMins || 0);
+    }
+  });
+  return byDate;
+}
+
+function renderZinkenPanel(rows) {
+  const card = document.getElementById('zinken-card');
+  const content = document.getElementById('zinken-stats-content');
+  const rangeLabel = document.getElementById('zinken-range-label');
+
+  const byDate = getZinkenData(rows);
+  const dates = Object.keys(byDate).sort();
+
+  if (!dates.length) {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = '';
+
+  const totalStueck = dates.reduce((s, d) => s + byDate[d].stueck, 0);
+  const totalBohrMins = rows.filter(r => r.taetigkeit === 'Bohrautomat').reduce((s, r) => s + (r.nettoMins || 0), 0);
+  const totalGewicht = (totalStueck * ZINKEN_WEIGHT_KG).toFixed(0);
+  const stueckProH = totalBohrMins > 0 ? (totalStueck / (totalBohrMins / 60)).toFixed(1) : '—';
+  const bohrH = (totalBohrMins / 60).toFixed(1);
+
+  // From/to of the filtered rows range
+  const from = document.getElementById('filter-from').value;
+  const to   = document.getElementById('filter-to').value || today();
+  rangeLabel.textContent = `${from.split('-').reverse().join('.')} – ${to.split('-').reverse().join('.')}`;
+
+  // Monthly breakdown from dates
+  const MONTH_NAMES = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const monthZ = {};
+  dates.forEach(d => {
+    const key = d.slice(0, 7);
+    if (!monthZ[key]) monthZ[key] = 0;
+    monthZ[key] += byDate[d].stueck;
+  });
+  const monthRows = Object.keys(monthZ).sort().map(key => {
+    const [, mo] = key.split('-');
+    const label = `${MONTH_NAMES[parseInt(mo, 10) - 1]} ${key.slice(0, 4)}`;
+    const n = monthZ[key];
+    return `<tr>
+      <td class="mono" style="color:var(--text2)">${label}</td>
+      <td class="mono" style="color:var(--orange);font-weight:600">${n}</td>
+      <td class="mono" style="color:var(--text3)">${(n * ZINKEN_WEIGHT_KG).toFixed(0)} kg</td>
+    </tr>`;
+  });
+
+  content.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px 14px">
+        <div class="stat-label">Gesamt Stückzahl</div>
+        <div class="stat-value orange">${totalStueck}</div>
+        <div class="stat-sub">Zinkenarme</div>
+      </div>
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px 14px">
+        <div class="stat-label">Gesamtgewicht</div>
+        <div class="stat-value" style="color:var(--accent)">${totalGewicht}</div>
+        <div class="stat-sub">kg (à 2,5 kg)</div>
+      </div>
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px 14px">
+        <div class="stat-label">Bohrzeit gesamt</div>
+        <div class="stat-value" style="color:var(--green)">${bohrH}h</div>
+        <div class="stat-sub">netto</div>
+      </div>
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px 14px">
+        <div class="stat-label">Stk. / Stunde</div>
+        <div class="stat-value" style="color:var(--purple)">${stueckProH}</div>
+        <div class="stat-sub">Ø Produktionsrate</div>
+      </div>
+    </div>
+    <div class="stat-label" style="margin-bottom:8px">Pro Monat</div>
+    <div class="scrollable" style="max-height:180px;overflow-y:auto">
+      <table style="font-size:12px">
+        <thead><tr><th>Monat</th><th>Stück</th><th>Gewicht</th></tr></thead>
+        <tbody>${monthRows.join('')}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+
+function printStats() {
+  const data = loadData(), settings = loadSettings();
+  const from = document.getElementById('filter-from').value;
+  const to   = document.getElementById('filter-to').value || today();
+
+  let rows = [];
+  Object.entries(data).forEach(([date,entries]) => entries.forEach(e => rows.push({date,...e})));
+  rows.sort((a,b) => a.date.localeCompare(b.date));
+  if (from) rows = rows.filter(r => r.date >= from);
+  if (to)   rows = rows.filter(r => r.date <= to);
+
+  const workRows = rows.filter(r => !r.urlaub && !r.feiertag);
+  const nettoMins = workRows.reduce((s,r) => s+(r.nettoMins||0), 0);
+  const bohrMins  = workRows.filter(r=>r.taetigkeit==='Bohrautomat').reduce((s,r)=>s+(r.nettoMins||0),0);
+  const workDays  = new Set(workRows.map(r=>r.date)).size;
+  const vacDays   = new Set(rows.filter(r=>r.urlaub).map(r=>r.date)).size;
+  const ftDays    = new Set(rows.filter(r=>r.feiertag).map(r=>r.date)).size;
+  const avg = workDays > 0 ? (nettoMins/workDays/60).toFixed(1) : '—';
+
+  // Tätigkeiten-Verteilung
+  const totals = {};
+  workRows.forEach(r => { totals[r.taetigkeit] = (totals[r.taetigkeit]||0) + (r.nettoMins||0); });
+  const taeEntries = Object.entries(totals).sort((a,b)=>b[1]-a[1]);
+  const totalMins2 = taeEntries.reduce((s,[,m])=>s+m,0);
+
+  // Monatliche Aufschlüsselung
+  const MONTH_NAMES = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const monthMap = {};
+  workRows.forEach(r => {
+    const key = r.date.slice(0,7);
+    if (!monthMap[key]) monthMap[key] = { nettoMins:0, bohrMins:0, days:new Set() };
+    monthMap[key].days.add(r.date);
+    monthMap[key].nettoMins += (r.nettoMins||0);
+    if (r.taetigkeit==='Bohrautomat') monthMap[key].bohrMins += (r.nettoMins||0);
+  });
+  const sortedM = Object.keys(monthMap).sort();
+
+  const fromLbl = from.split('-').reverse().join('.');
+  const toLbl   = to.split('-').reverse().join('.');
+  const nowStr  = new Date().toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'});
+
+  const statsColors = {
+    'Bohrautomat':'#d97706','Laser':'#2563eb','Kanten':'#059669','Tiefziehen':'#7c3aed',
+    'Stanzen':'#db2777','Instandhaltung':'#10b981','Reparatur':'#ea580c','IT':'#3b82f6',
+    'Werk 2':'#c026d3','Versand':'#64748b'
+  };
+
+  document.getElementById('print-stats-area').innerHTML = `
+    <div class="print-header">
+      <div>
+        <div class="print-title">Arbeitsdokumentation — Statistik</div>
+        <div class="print-sub">${fromLbl} bis ${toLbl}</div>
+      </div>
+      <div class="print-date">Gedruckt: ${nowStr}</div>
+    </div>
+
+    <div class="print-stats-grid">
+      <div class="print-stat"><div class="print-stat-label">Arbeitstage</div><div class="print-stat-value">${workDays}</div><div class="print-stat-sub">im Zeitraum</div></div>
+      <div class="print-stat"><div class="print-stat-label">Nettostunden</div><div class="print-stat-value">${(nettoMins/60).toFixed(1)}h</div><div class="print-stat-sub">nach Pause</div></div>
+      <div class="print-stat"><div class="print-stat-label">Bohrautomat</div><div class="print-stat-value">${(bohrMins/60).toFixed(1)}h</div><div class="print-stat-sub">netto</div></div>
+      <div class="print-stat"><div class="print-stat-label">Ø Std./Tag</div><div class="print-stat-value">${avg}h</div><div class="print-stat-sub">Arbeitstage</div></div>
+      <div class="print-stat"><div class="print-stat-label">Urlaub</div><div class="print-stat-value">${vacDays}</div><div class="print-stat-sub">${ftDays > 0 ? ftDays+' Feiertag(e)':' Tage'}</div></div>
+    </div>
+
+    <div class="print-two-col">
+      <div>
+        <div class="print-section-title">Tätigkeiten-Verteilung</div>
+        <table class="print-table">
+          <thead><tr><th>Tätigkeit</th><th>Stunden</th><th>Anteil</th></tr></thead>
+          <tbody>${taeEntries.map(([name,mins])=>`
+            <tr>
+              <td><span class="print-legend-dot" style="background:${statsColors[name]||'#9ca3af'}"></span>${name}</td>
+              <td>${(mins/60).toFixed(1)}h</td>
+              <td>${totalMins2>0?((mins/totalMins2)*100).toFixed(0)+'%':'—'}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <div class="print-section-title">Monatliche Aufschlüsselung</div>
+        <table class="print-table">
+          <thead><tr><th>Monat</th><th>Tage</th><th>Netto</th><th>Bohr.</th></tr></thead>
+          <tbody>${sortedM.map(key=>{
+            const [,mo]=key.split('-');
+            const m=monthMap[key];
+            return `<tr>
+              <td>${MONTH_NAMES[parseInt(mo,10)-1]} ${key.slice(0,4)}</td>
+              <td>${m.days.size}</td>
+              <td>${(m.nettoMins/60).toFixed(1)}h</td>
+              <td>${m.bohrMins>0?(m.bohrMins/60).toFixed(1)+'h':'—'}</td>
+            </tr>`;
+          }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="print-footer">
+      <span>Arbeitsdokumentation 2026 · Alex Becker</span>
+      <span>${fromLbl} – ${toLbl}</span>
+    </div>
+  `;
+
+  document.getElementById('print-stats-area').style.display = 'block';
+  window.print();
+  document.getElementById('print-stats-area').style.display = 'none';
+}
+
+function clearFilter(){
+  document.getElementById('filter-from').value='2026-01-01';
+  document.getElementById('filter-to').value='';
+  document.getElementById('filter-text').value='';
+  renderDashboard();
+}
+
+// ─────────────────────────────────────────────────
+// EXCEL EXPORT
+// ─────────────────────────────────────────────────
+function exportExcel(){
+  const data=loadData(), settings=loadSettings();
+  const from=document.getElementById('exp-from').value;
+  const to  =document.getElementById('exp-to').value;
+  let rows=[];
+  Object.entries(data).sort().forEach(([date,entries])=>entries.forEach(e=>rows.push({date,...e})));
+  if(from) rows=rows.filter(r=>r.date>=from);
+  if(to)   rows=rows.filter(r=>r.date<=to);
+  if(!rows.length){toast('Keine Daten.','warn');return;}
+
+  const wb=XLSX.utils.book_new();
+  const wd=d=>WD[localDate(d).getDay()];
+
+  // Sheet 1
+  const ws1d=[['Datum','Wochentag','Tätigkeit','Von','Bis','Brutto (h)','Pause (h)','Netto (h)','Bohrautomat','Urlaub','Notiz']];
+  rows.forEach(r=>ws1d.push([
+    r.date, wd(r.date), r.taetigkeit, r.von||'', r.bis||'',
+    r.urlaub?'':(+(( r.bruttoMins||0)/60).toFixed(2)),
+    r.urlaub?'':(+(pauseMinsForEntry(r.von||'',r.bis||'')/60).toFixed(2)),
+    r.urlaub?'':(+((r.nettoMins||0)/60).toFixed(2)),
+    r.taetigkeit==='Bohrautomat'?'Ja':'Nein',
+    r.urlaub?'Ja':'Nein',
+    r.notiz||''
+  ]));
+  const ws1=XLSX.utils.aoa_to_sheet(ws1d);
+  ws1['!cols']=[14,10,16,7,7,11,10,10,12,8,30].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,ws1,'Alle Tätigkeiten');
+
+  // Sheet 2: Bohrautomat
+  const bohr=rows.filter(r=>r.taetigkeit==='Bohrautomat');
+  const ws2d=[['Datum','Wochentag','Von','Bis','Netto (h)']];
+  bohr.forEach(r=>ws2d.push([r.date,wd(r.date),r.von,r.bis,+((r.nettoMins||0)/60).toFixed(2)]));
+  const ws2=XLSX.utils.aoa_to_sheet(ws2d); ws2['!cols']=[14,10,7,7,11].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,ws2,'Bohrautomat');
+
+  // Sheet 3: Urlaub
+  const vacUsed=countVacDays(data);
+  const vacDays=[...new Set(rows.filter(r=>r.urlaub).map(r=>r.date))].sort();
+  const ws3d=[
+    ['Urlaubskonto',''],['Jahresurlaub (Tage)',settings.vacTotal],
+    ['Verbraucht',vacUsed],['Verbleibend',settings.vacTotal-vacUsed],[''],['Datum','Wochentag']
+  ];
+  vacDays.forEach(d=>ws3d.push([d,wd(d)]));
+  const ws3=XLSX.utils.aoa_to_sheet(ws3d); ws3['!cols']=[22,14].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,ws3,'Urlaub');
+
+  XLSX.writeFile(wb,`Arbeitsdokumentation_${today().replace(/-/g,'')}.xlsx`);
+  toast('✓ Excel exportiert','success');
+}
+
+// ─────────────────────────────────────────────────
+// JSON BACKUP
+// ─────────────────────────────────────────────────
+function exportJSON(){
+  const b=new Blob([JSON.stringify(loadData(),null,2)],{type:'application/json'});
+  Object.assign(document.createElement('a'),{href:URL.createObjectURL(b),download:`arbeitsdoku_backup_${today()}.json`}).click();
+  toast('✓ Backup gespeichert','success');
+}
+function importJSON(){document.getElementById('import-file').click();}
+function handleImport(e){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{try{saveData(JSON.parse(ev.target.result));toast('✓ Importiert','success');initEingabe();}catch{toast('Fehler.','warn');}};
+  r.readAsText(f);e.target.value='';
+}
+function clearAll(){
+  if(!confirm('Alle Daten löschen?'))return;
+  localStorage.removeItem(STORAGE_KEY);toast('Gelöscht.','warn');initEingabe();
+}
+
+// ─────────────────────────────────────────────────
+// TOAST
+// ─────────────────────────────────────────────────
+let toastTimer;
+function toast(msg,type=''){
+  const el=document.getElementById('toast');el.textContent=msg;el.className='show '+type;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='',2800);
+}
+
+// ─────────────────────────────────────────────────
+// BOHRAUTOMAT PDF EXPORT
+// ─────────────────────────────────────────────────
+function exportBohrPDF() {
+  const { jsPDF } = window.jspdf;
+  if (!jsPDF) { toast('jsPDF nicht geladen.', 'warn'); return; }
+
+  const data = loadData();
+  const from = document.getElementById('pdf-from').value;
+  const to   = document.getElementById('pdf-to').value;
+
+  // Collect Bohrautomat entries in range
+  let rows = [];
+  Object.entries(data).sort().forEach(([date, entries]) => {
+    if (from && date < from) return;
+    if (to   && date > to)   return;
+    entries.forEach(e => {
+      if (e.taetigkeit === 'Bohrautomat') rows.push({ date, ...e });
+    });
+  });
+
+  if (!rows.length) { toast('Keine Bohrautomat-Einträge im Zeitraum.', 'warn'); return; }
+
+  // Period label
+  const fmt = str => { const [y,m,d]=str.split('-'); return `${d}.${m}.${y}`; };
+  const firstDate = rows[0].date;
+  const lastDate  = rows[rows.length-1].date;
+  const rangeLabel = from && to
+    ? `${fmt(from)} – ${fmt(to)}`
+    : `${fmt(firstDate)} – ${fmt(lastDate)}`;
+
+  // Month label for filename
+  const moNames = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+  const [fy, fm] = firstDate.split('-');
+  const monthLabel = `${moNames[parseInt(fm,10)-1]} ${fy}`;
+
+  // Total netto hours
+  const totalMins = rows.reduce((s, r) => s + (r.nettoMins || 0), 0);
+  const totalH    = (totalMins / 60).toFixed(2);
+
+  // ── Build PDF (helles, druckerfreundliches Layout) ──
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const PW = 210, PH = 297;
+  const ML = 18, MR = 18;
+
+  // Color palette (hell/print)
+  const C = {
+    white:    [255, 255, 255],
+    black:    [20,  20,  20],
+    gray1:    [60,  60,  60],
+    gray2:    [120, 120, 120],
+    gray3:    [180, 180, 180],
+    gray4:    [240, 242, 245],
+    orange:   [195, 110, 10],
+    orangeBg: [255, 245, 225],
+    line:     [200, 204, 212],
+    rowAlt:   [247, 248, 250],
+  };
+
+  // ── HEADER ──
+  // Top orange bar
+  doc.setFillColor(...C.orange);
+  doc.rect(0, 0, PW, 4, 'F');
+
+  // Left accent stripe (full height of header area)
+  doc.setFillColor(...C.orange);
+  doc.rect(0, 4, 3, 34, 'F');
+
+  // White header background
+  doc.setFillColor(...C.white);
+  doc.rect(3, 4, PW - 3, 34, 'F');
+
+  // Title
+  doc.setTextColor(...C.black);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text('Stundenerfassung Bohrautomat', ML + 2, 18);
+
+  // Subtitle
+  doc.setTextColor(...C.gray2);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text('Arbeitszeitnachweis · Abteilung Bohrautomat', ML + 2, 25);
+
+  // Period badge top-right
+  doc.setFillColor(...C.orangeBg);
+  doc.setDrawColor(...C.orange);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(PW - MR - 54, 9, 52, 16, 2, 2, 'FD');
+  doc.setTextColor(...C.orange);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.text('ZEITRAUM', PW - MR - 51, 15);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(rangeLabel, PW - MR - 51, 21.5);
+
+  // Thin divider under header
+  doc.setDrawColor(...C.line);
+  doc.setLineWidth(0.4);
+  doc.line(0, 38, PW, 38);
+
+  // ── INFO ROW ──
+  const infoY = 44;
+  doc.setFillColor(...C.gray4);
+  doc.setDrawColor(...C.line);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(ML, infoY, 78, 16, 2, 2, 'FD');
+  doc.roundedRect(ML + 84, infoY, 78, 16, 2, 2, 'FD');
+
+  doc.setTextColor(...C.gray2);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.text('MITARBEITER', ML + 4, infoY + 5.5);
+  doc.setTextColor(...C.black);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.text('Alex Becker', ML + 4, infoY + 12.5);
+
+  doc.setTextColor(...C.gray2);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.text('ZEITRAUM', ML + 88, infoY + 5.5);
+  doc.setTextColor(...C.black);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text(rangeLabel, ML + 88, infoY + 12.5);
+
+  // ── TABLE ──
+  const tableY = infoY + 22;
+
+  const tableData = rows.map((r, idx) => {
+    const dt = localDate(r.date);
+    const wdLabel = WD[dt.getDay()];
+    const [y, m, d] = r.date.split('-');
+    const dateStr = `${d}.${m}.${y}`;
+    const nH = ((r.nettoMins || 0) / 60).toFixed(2);
+    return [
+      String(idx + 1),
+      `${wdLabel}, ${dateStr}`,
+      r.von || '—',
+      r.bis || '—',
+      `${nH} h`
+    ];
+  });
+
+  doc.autoTable({
+    startY: tableY,
+    head: [['#', 'Datum', 'Von', 'Bis', 'Netto (h)']],
+    body: tableData,
+    margin: { left: ML, right: MR },
+    theme: 'grid',
+    headStyles: {
+      fillColor: C.orange,
+      textColor: C.white,
+      fontStyle: 'bold',
+      fontSize: 8.5,
+      lineColor: C.orange,
+      lineWidth: 0.3,
+      halign: 'left',
+      cellPadding: { top: 4, bottom: 4, left: 4, right: 4 }
+    },
+    alternateRowStyles: {
+      fillColor: C.rowAlt
+    },
+    bodyStyles: {
+      fillColor: C.white,
+      textColor: C.black,
+      fontSize: 9,
+      lineColor: C.line,
+      lineWidth: 0.25,
+      cellPadding: { top: 3.5, bottom: 3.5, left: 4, right: 4 }
+    },
+    columnStyles: {
+      0: { cellWidth: 10, textColor: C.gray2, halign: 'center' },
+      1: { cellWidth: 60 },
+      2: { cellWidth: 22, halign: 'center' },
+      3: { cellWidth: 22, halign: 'center' },
+      4: { cellWidth: 32, halign: 'right', fontStyle: 'bold', textColor: C.orange }
+    }
+  });
+
+  const afterTable = doc.lastAutoTable.finalY + 5;
+
+  // ── TOTAL ROW ──
+  doc.setFillColor(...C.orangeBg);
+  doc.setDrawColor(...C.orange);
+  doc.setLineWidth(0.5);
+  doc.rect(ML, afterTable, PW - ML - MR, 13, 'FD');
+  doc.setTextColor(...C.gray1);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text('Gesamtstunden (Netto)', ML + 4, afterTable + 8.5);
+  doc.setTextColor(...C.orange);
+  doc.setFontSize(12);
+  doc.text(`${totalH} h`, PW - MR - 4, afterTable + 8.5, { align: 'right' });
+
+  // ── SIGNATURE BLOCK ──
+  const sigY = Math.max(afterTable + 32, PH - 58);
+
+  // Light divider
+  doc.setDrawColor(...C.line);
+  doc.setLineWidth(0.4);
+  doc.line(ML, sigY, PW - MR, sigY);
+
+  doc.setTextColor(...C.gray2);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.text('BESTÄTIGUNG', ML, sigY + 6);
+
+  // Today's date
+  const nowD = new Date();
+  const todayStr = `${String(nowD.getDate()).padStart(2,'0')}.${String(nowD.getMonth()+1).padStart(2,'0')}.${nowD.getFullYear()}`;
+
+  // Date field
+  doc.setTextColor(...C.black);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10.5);
+  doc.text(todayStr, ML, sigY + 22);
+  doc.setDrawColor(...C.black);
+  doc.setLineWidth(0.5);
+  doc.line(ML, sigY + 25, ML + 58, sigY + 25);
+  doc.setTextColor(...C.gray2);
+  doc.setFontSize(7);
+  doc.text('Datum', ML, sigY + 30);
+
+  // Signature field
+  const sigX = ML + 80;
+  doc.setDrawColor(...C.black);
+  doc.setLineWidth(0.5);
+  doc.line(sigX, sigY + 25, PW - MR, sigY + 25);
+  doc.setTextColor(...C.gray2);
+  doc.setFontSize(7);
+  doc.text('Unterschrift Alex Becker', sigX, sigY + 30);
+
+  // ── FOOTER ──
+  doc.setDrawColor(...C.line);
+  doc.setLineWidth(0.3);
+  doc.line(ML, PH - 12, PW - MR, PH - 12);
+  doc.setTextColor(...C.gray3);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.text(`Stundenerfassung Bohrautomat · ${rangeLabel} · erstellt am ${todayStr}`, PW / 2, PH - 7, { align: 'center' });
+
+  // ── SAVE ──
+  const safeName = monthLabel.replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue');
+  doc.save(`Bohrautomat_Stundennachweis_${safeName.replace(' ','_')}.pdf`);
+  toast('✓ PDF exportiert', 'success');
+}
+
+// ─────────────────────────────────────────────────
+// ZINKENARME PDF EXPORT
+// ─────────────────────────────────────────────────
+function exportZinkenPDF() {
+  const { jsPDF } = window.jspdf;
+  if (!jsPDF) { toast('jsPDF nicht geladen.', 'warn'); return; }
+
+  const data = loadData();
+  const from = document.getElementById('zpdf-from').value;
+  const to   = document.getElementById('zpdf-to').value;
+
+  // Collect all Bohrautomat entries in range
+  let bohrRows = [];
+  Object.entries(data).sort().forEach(([date, entries]) => {
+    if (from && date < from) return;
+    if (to   && date > to)   return;
+    entries.forEach(e => {
+      if (e.taetigkeit === 'Bohrautomat') bohrRows.push({ date, ...e });
+    });
+  });
+
+  if (!bohrRows.length) { toast('Keine Bohrautomat-Einträge im Zeitraum.', 'warn'); return; }
+
+  // Build per-day data: { date, stueck, mins, notiz }
+  const byDate = {};
+  bohrRows.forEach(r => {
+    if (!byDate[r.date]) byDate[r.date] = { mins: 0, stueck: 0, notes: [] };
+    byDate[r.date].mins += (r.nettoMins || 0);
+    const n = parseZinken(r.notiz);
+    if (n !== null) byDate[r.date].stueck += n;
+    if (r.notiz) byDate[r.date].notes.push(r.notiz);
+  });
+
+  const dates = Object.keys(byDate).sort();
+  const totalStueck = dates.reduce((s, d) => s + byDate[d].stueck, 0);
+  const totalMins   = dates.reduce((s, d) => s + byDate[d].mins, 0);
+  const totalGewicht = (totalStueck * ZINKEN_WEIGHT_KG).toFixed(1);
+  const totalH = (totalMins / 60).toFixed(2);
+
+  // ── COLORS ──
+  const C = {
+    orange:   [245, 158, 11],
+    orangeBg: [255, 251, 235],
+    white:    [255, 255, 255],
+    black:    [17, 24, 39],
+    gray1:    [55, 65, 81],
+    gray2:    [107, 114, 128],
+    gray3:    [156, 163, 175],
+    line:     [229, 231, 235],
+    rowAlt:   [249, 250, 251],
+    green:    [5, 150, 105],
+    blue:     [37, 99, 235],
+  };
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const PW = 210, PH = 297, ML = 15, MR = 15;
+
+  // ── HEADER BAR ──
+  doc.setFillColor(...C.orange);
+  doc.rect(0, 0, PW, 22, 'F');
+  doc.setTextColor(...C.white);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text('ZINKENARME PRODUKTIONSBERICHT', ML, 14);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text('Alex Becker', PW - MR, 9, { align: 'right' });
+  doc.text('Arbeitsdokumentation 2026', PW - MR, 16, { align: 'right' });
+
+  // ── DATE RANGE LABEL ──
+  const [fy, fm, fd] = (from || dates[0]).split('-');
+  const [ty, tm, td] = (to   || dates[dates.length-1]).split('-');
+  const rangeLabel = `${fd}.${fm}.${fy} – ${td}.${tm}.${ty}`;
+  const nowD = new Date();
+  const todayStr = `${String(nowD.getDate()).padStart(2,'0')}.${String(nowD.getMonth()+1).padStart(2,'0')}.${nowD.getFullYear()}`;
+
+  // ── INFO ROW ──
+  const infoY = 30;
+  doc.setFillColor(...C.rowAlt);
+  doc.setDrawColor(...C.line);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(ML, infoY, 55, 16, 2, 2, 'FD');
+  doc.roundedRect(ML + 58, infoY, 55, 16, 2, 2, 'FD');
+  doc.roundedRect(ML + 116, infoY, 64, 16, 2, 2, 'FD');
+
+  const infoBlocks = [
+    { label: 'MITARBEITER', value: 'Alex Becker', x: ML + 4 },
+    { label: 'ZEITRAUM',    value: rangeLabel,    x: ML + 62 },
+    { label: 'ERSTELLT AM', value: todayStr,      x: ML + 120 },
+  ];
+  infoBlocks.forEach(b => {
+    doc.setTextColor(...C.gray2); doc.setFont('helvetica','bold'); doc.setFontSize(6.5);
+    doc.text(b.label, b.x, infoY + 5.5);
+    doc.setTextColor(...C.black); doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+    doc.text(b.value, b.x, infoY + 12.5);
+  });
+
+  // ── SUMMARY BOXES ──
+  const sumY = infoY + 22;
+  const boxes = [
+    { label: 'GESAMT STÜCKZAHL', value: String(totalStueck), sub: 'Zinkenarme', color: C.orange },
+    { label: 'GESAMTGEWICHT',    value: totalGewicht + ' kg', sub: `à ${ZINKEN_WEIGHT_KG} kg/Stück`, color: C.blue },
+    { label: 'BOHRAUTOMAT-STUNDEN', value: totalH + ' h', sub: 'netto', color: C.green },
+    { label: 'STK. / STUNDE',    value: totalMins > 0 ? (totalStueck / (totalMins/60)).toFixed(1) : '—', sub: 'Ø Produktionsrate', color: C.gray1 },
+  ];
+  const bw = (PW - ML - MR - 9) / 4;
+  boxes.forEach((b, i) => {
+    const bx = ML + i * (bw + 3);
+    doc.setFillColor(...C.white);
+    doc.setDrawColor(...C.line);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(bx, sumY, bw, 22, 2, 2, 'FD');
+    // color accent bar top
+    doc.setFillColor(...b.color);
+    doc.roundedRect(bx, sumY, bw, 3, 1, 1, 'F');
+
+    doc.setTextColor(...C.gray2); doc.setFont('helvetica','bold'); doc.setFontSize(6);
+    doc.text(b.label, bx + 4, sumY + 9);
+    doc.setTextColor(...b.color); doc.setFont('helvetica','bold'); doc.setFontSize(14);
+    doc.text(b.value, bx + 4, sumY + 17);
+    doc.setTextColor(...C.gray3); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+    // sub line below value — skip if too crowded
+  });
+
+  // ── TABLE ──
+  const tableY = sumY + 28;
+  const tableData = dates.map((date, idx) => {
+    const row = byDate[date];
+    const dt = localDate(date);
+    const [y, m, d] = date.split('-');
+    const dateStr = `${d}.${m}.${y}`;
+    const wdLabel = WD[dt.getDay()];
+    const h = (row.mins / 60).toFixed(2);
+    const gewicht = row.stueck > 0 ? (row.stueck * ZINKEN_WEIGHT_KG).toFixed(1) + ' kg' : '—';
+    const noteStr = row.notes.join(', ').slice(0, 40);
+    return [
+      String(idx + 1),
+      `${wdLabel}, ${dateStr}`,
+      row.stueck > 0 ? String(row.stueck) : '—',
+      gewicht,
+      `${h} h`,
+      noteStr || '—'
+    ];
+  });
+
+  doc.autoTable({
+    startY: tableY,
+    head: [['#', 'Datum', 'Stück', 'Gewicht', 'Bohr-Std.', 'Notiz']],
+    body: tableData,
+    margin: { left: ML, right: MR },
+    theme: 'grid',
+    headStyles: {
+      fillColor: C.orange, textColor: C.white, fontStyle: 'bold',
+      fontSize: 8.5, lineColor: C.orange, lineWidth: 0.3,
+      halign: 'left', cellPadding: { top: 4, bottom: 4, left: 4, right: 4 }
+    },
+    alternateRowStyles: { fillColor: C.rowAlt },
+    bodyStyles: {
+      fillColor: C.white, textColor: C.black, fontSize: 8.5,
+      lineColor: C.line, lineWidth: 0.25,
+      cellPadding: { top: 3, bottom: 3, left: 4, right: 4 }
+    },
+    columnStyles: {
+      0: { cellWidth: 9,  textColor: C.gray2, halign: 'center' },
+      1: { cellWidth: 46 },
+      2: { cellWidth: 18, halign: 'center', fontStyle: 'bold', textColor: C.orange },
+      3: { cellWidth: 24, halign: 'right' },
+      4: { cellWidth: 22, halign: 'right', textColor: C.green },
+      5: { cellWidth: 'auto', textColor: C.gray2, fontSize: 7.5 }
+    }
+  });
+
+  const afterTable = doc.lastAutoTable.finalY + 5;
+
+  // ── TOTAL ROW ──
+  doc.setFillColor(...C.orangeBg);
+  doc.setDrawColor(...C.orange);
+  doc.setLineWidth(0.5);
+  const totW = PW - ML - MR;
+  doc.rect(ML, afterTable, totW, 13, 'FD');
+
+  doc.setTextColor(...C.gray1); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+  doc.text('Gesamt:', ML + 4, afterTable + 8.5);
+  doc.setTextColor(...C.orange); doc.setFontSize(11);
+  doc.text(`${totalStueck} Stück`, ML + 30, afterTable + 8.5);
+  doc.setTextColor(...C.blue);
+  doc.text(`${totalGewicht} kg`, ML + 80, afterTable + 8.5);
+  doc.setTextColor(...C.green);
+  doc.text(`${totalH} h`, PW - MR - 4, afterTable + 8.5, { align: 'right' });
+
+  // ── FOOTER ──
+  doc.setDrawColor(...C.line);
+  doc.setLineWidth(0.3);
+  doc.line(ML, PH - 12, PW - MR, PH - 12);
+  doc.setTextColor(...C.gray3); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+  doc.text(`Zinkenarme Produktionsbericht · ${rangeLabel} · erstellt am ${todayStr}`, PW / 2, PH - 7, { align: 'center' });
+
+  const monthStr = `${fm}_${fy}`;
+  doc.save(`Zinkenarme_Bericht_${monthStr}.pdf`);
+  toast('✓ Zinkenarme PDF exportiert', 'success');
+}
+
+
+function populateFilterDropdown() {
+  const sel = document.getElementById('filter-text');
+  const current = sel.value;
+  const data = loadData();
+  const inData = new Set();
+  Object.values(data).forEach(entries => entries.forEach(e => {
+    if (e.taetigkeit && e.taetigkeit !== 'Urlaub' && e.taetigkeit !== 'Feiertag') inData.add(e.taetigkeit);
+  }));
+  const base = TAETIGKEITEN.filter(t => t !== 'Urlaub' && t !== 'Feiertag');
+  const extra = [...inData].filter(t => !base.includes(t)).sort();
+  sel.innerHTML = '<option value="">— Alle —</option>' +
+    [...base, ...extra].map(t => `<option value="${t}"${t===current?' selected':''}>${t}</option>`).join('');
+}
+
+// ─────────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────────
+populateFilterDropdown();
+initEingabe();
+renderDashboard();
+</script>
+
+<!-- PWA Service Worker -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('SW registriert:', reg.scope))
+      .catch(err => console.warn('SW Fehler:', err));
+  });
+}
+</script>
+</body>
+</html>
